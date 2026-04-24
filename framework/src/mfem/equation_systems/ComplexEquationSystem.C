@@ -1,6 +1,7 @@
 #ifdef MOOSE_MFEM_ENABLED
 
 #include "ComplexEquationSystem.h"
+#include "MFEMLinearSolverBase.h"
 #include "libmesh/int_range.h"
 
 namespace Moose::MFEM
@@ -295,7 +296,6 @@ ComplexEquationSystem::SetTrialVariablesFromTrueVectors(const mfem::BlockVector 
     _complex_gfuncs->Get(trial_var_name)->Distribute(&(trueX.GetBlock(i)));
   }
 }
-
 }
 
 #endif

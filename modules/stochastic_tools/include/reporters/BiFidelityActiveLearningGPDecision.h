@@ -65,7 +65,4 @@ private:
 
   /// Broadcast the GP-corrected LF prediciton to JSON
   std::vector<Real> & _lf_corrected;
-
-  /// Communicator that was split based on samples that have rows
-  libMesh::Parallel::Communicator & _local_comm;
 };

@@ -133,23 +133,23 @@ PorousFlowDarcyBase::computeQpResidual()
 void
 PorousFlowDarcyBase::computeResidual()
 {
-  computeResidualAndJacobian(JacRes::CALCULATE_RESIDUAL, 0.0);
+  computeResidualOrJacobian(JacRes::CALCULATE_RESIDUAL, 0.0);
 }
 
 void
 PorousFlowDarcyBase::computeJacobian()
 {
-  computeResidualAndJacobian(JacRes::CALCULATE_JACOBIAN, _var.number());
+  computeResidualOrJacobian(JacRes::CALCULATE_JACOBIAN, _var.number());
 }
 
 void
 PorousFlowDarcyBase::computeOffDiagJacobian(const unsigned int jvar)
 {
-  computeResidualAndJacobian(JacRes::CALCULATE_JACOBIAN, jvar);
+  computeResidualOrJacobian(JacRes::CALCULATE_JACOBIAN, jvar);
 }
 
 void
-PorousFlowDarcyBase::computeResidualAndJacobian(JacRes res_or_jac, unsigned int jvar)
+PorousFlowDarcyBase::computeResidualOrJacobian(JacRes res_or_jac, unsigned int jvar)
 {
   if ((res_or_jac == JacRes::CALCULATE_JACOBIAN) && _dictator.notPorousFlowVariable(jvar))
     return;

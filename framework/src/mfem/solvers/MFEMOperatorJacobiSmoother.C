@@ -24,7 +24,7 @@ MFEMOperatorJacobiSmoother::validParams()
 }
 
 MFEMOperatorJacobiSmoother::MFEMOperatorJacobiSmoother(const InputParameters & parameters)
-  : Moose::MFEM::LinearSolverBase(parameters)
+  : Moose::MFEM::LinearSolverBase(parameters), Moose::MFEM::LORInterface(parameters)
 {
   ConstructSolver();
 }

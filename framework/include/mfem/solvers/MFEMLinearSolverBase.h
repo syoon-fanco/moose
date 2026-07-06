@@ -42,6 +42,9 @@ public:
   /// wrapped MFEM solver
   virtual void SetOperator(mfem::OperatorHandle & op);
 
+  /// Set the wrapped MFEM solver parameters
+  virtual void SetSolverParameters(mfem::Solver & solver){};
+
   /// Update the solver following any changes to the EquationSystem it is responsible for solving.
   virtual void Update()
   {

@@ -10,6 +10,7 @@
 #pragma once
 
 #include "MortarSegmentInfo.h"
+#include "MortarTypes.h"
 #include "MooseHashing.h"
 #include "ConsoleStreamInterface.h"
 #include "MooseError.h"
@@ -75,7 +76,8 @@ public:
                             bool periodic,
                             const bool debug,
                             const bool correct_edge_dropping,
-                            const Real minimum_projection_angle);
+                            const Real minimum_projection_angle,
+                            const Mortar3DSubpatchPlane mortar_3d_subpatch_plane);
 
   /**
    * Once the secondary_requested_boundary_ids and
@@ -560,6 +562,9 @@ private:
   /// segments solving physics not meaningfully and overprojection of primary nodes onto the mortar
   /// segment mesh in extreme cases. This parameter is mostly intended for mortar mesh debugging purposes in 2D.
   const Real _minimum_projection_angle;
+
+  /// Method for constructing the local secondary subpatch planes used by the 3D mortar segment mesh.
+  const Mortar3DSubpatchPlane _mortar_3d_subpatch_plane;
 
   /// Storage for the input parameters used by the mortar nodal geometry output
   std::unique_ptr<InputParameters> _output_params;

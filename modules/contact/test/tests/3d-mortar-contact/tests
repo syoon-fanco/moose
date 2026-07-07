@@ -2,7 +2,7 @@
 
 [Examples]
   design = 'Constraints/index.md'
-  issues = '#13080 #23802'
+  issues = '#13080 #23802 #33282'
   [frictionless-mortar-3d]
     type = 'Exodiff'
     input = 'frictionless-mortar-3d.i'
@@ -69,6 +69,21 @@
     csvdiff = 'frictionless-mortar-3d_pg_out.csv'
     requirement = 'The system shall solve a 3D frictionless bouncing block problem with mortar '
                   'constraint using Petrov-Galerkin approach in contact action.'
+  []
+  [frictionless-mortar-3d-geometric-plane-pg-action]
+    type = 'RunApp'
+    input = 'frictionless-mortar-3d-action.i'
+    cli_args = 'Contact/mortar/use_petrov_galerkin=true '
+               'Contact/mortar/mortar_3d_subpatch_plane=GEOMETRIC_NORMAL '
+               'Contact/mortar/segment_quadrature=fifth '
+               'Outputs/file_base=frictionless-mortar-3d-geometric-plane-pg-action_out'
+    capabilities = 'ad_size>=150 & method!=dbg'
+    mesh_mode = 'REPLICATED' # see issue 24255
+    requirement = 'The system shall run a 3D frictionless mortar contact action problem using '
+                  'dual mortar, the Petrov-Galerkin approach, fifth-order segment quadrature, '
+                  'and geometric-normal 3D mortar subpatch plane construction with a linear '
+                  'Lagrange multiplier space.'
+    valgrind = 'none'
   []
   [frictionless-mortar-3d-action-correct-edge-dropping]
     type = 'CSVDiff'

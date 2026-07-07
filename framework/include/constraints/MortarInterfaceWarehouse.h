@@ -9,6 +9,7 @@
 
 #pragma once
 
+#include "MortarTypes.h"
 #include "MooseTypes.h"
 #include "MooseHashing.h"
 
@@ -39,6 +40,7 @@ public:
    * @param correct_edge_dropping edge dropping treatment selection
    * @param minimum_projection_angle minimum projection angle allowed for building mortar segment
    * mesh
+   * @param mortar_3d_subpatch_plane method for constructing 3D mortar subpatch planes
    */
   void createMortarInterface(const std::pair<BoundaryID, BoundaryID> & boundary_key,
                              const std::pair<SubdomainID, SubdomainID> & subdomain_key,
@@ -47,7 +49,8 @@ public:
                              bool periodic,
                              const bool debug,
                              const bool correct_edge_dropping,
-                             const Real minimum_projection_angle);
+                             const Real minimum_projection_angle,
+                             const Mortar3DSubpatchPlane mortar_3d_subpatch_plane);
 
   /**
    * Getter to retrieve the AutomaticMortarGeneration object corresponding to the boundary and
@@ -170,6 +173,12 @@ private:
 
   /// Map from displaced AMG key to whether the displaced AMG object is to output mortar segment mesh
   std::unordered_map<MortarKey, bool> _displaced_debug_flag_map;
+
+  /// Map from undisplaced AMG key to the 3D mortar subpatch plane construction method
+  std::unordered_map<MortarKey, Mortar3DSubpatchPlane> _mortar_3d_subpatch_plane_map;
+
+  /// Map from displaced AMG key to the 3D mortar subpatch plane construction method
+  std::unordered_map<MortarKey, Mortar3DSubpatchPlane> _displaced_mortar_3d_subpatch_plane_map;
 
   /// Map from lower dimensional subdomain ids to corresponding higher simensional subdomain ids
   /// (e.g. the ids of the interior parents)

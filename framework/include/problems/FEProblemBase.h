@@ -41,6 +41,7 @@
 #include "RestartableEquationSystems.h"
 #include "SolutionInvalidity.h"
 #include "PetscSupport.h"
+#include "MortarTypes.h"
 
 #include "libmesh/enum_quadrature_type.h"
 #include "libmesh/equation_systems.h"
@@ -1969,7 +1970,8 @@ public:
       bool periodic,
       const bool debug,
       const bool correct_edge_dropping,
-      const Real minimum_projection_angle);
+      const Real minimum_projection_angle,
+      const Mortar3DSubpatchPlane mortar_3d_subpatch_plane);
 
   /**
    * Return the undisplaced or displaced mortar generation object associated with the provided

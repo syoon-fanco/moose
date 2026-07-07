@@ -28,7 +28,8 @@ MortarInterfaceWarehouse::createMortarInterface(
     bool periodic,
     const bool debug,
     const bool correct_edge_dropping,
-    const Real minimum_projection_angle)
+    const Real minimum_projection_angle,
+    const Mortar3DSubpatchPlane mortar_3d_subpatch_plane)
 {
   _mortar_subdomain_coverage.insert(subdomain_key.first);
   _mortar_subdomain_coverage.insert(subdomain_key.second);
@@ -40,6 +41,8 @@ MortarInterfaceWarehouse::createMortarInterface(
 
   auto & periodic_map = on_displaced ? _displaced_periodic_map : _periodic_map;
   auto & debug_flag_map = on_displaced ? _displaced_debug_flag_map : _debug_flag_map;
+  auto & mortar_3d_subpatch_plane_map =
+      on_displaced ? _displaced_mortar_3d_subpatch_plane_map : _mortar_3d_subpatch_plane_map;
   auto & mortar_interfaces = on_displaced ? _displaced_mortar_interfaces : _mortar_interfaces;
 
   // Periodic flag
@@ -60,6 +63,20 @@ MortarInterfaceWarehouse::createMortarInterface(
   else
     debug_flag_map.insert(debug_flag_map_iterator, std::make_pair(boundary_key, debug));
 
+  // The AutomaticMortarGeneration object is shared by every mortar consumer on this boundary pair.
+  // The subpatch plane method changes the generated segment mesh, so mixing methods on one shared
+  // interface would make the order in which consumers are constructed affect the geometry.
+  auto mortar_3d_subpatch_plane_map_iterator = mortar_3d_subpatch_plane_map.find(boundary_key);
+  if (mortar_3d_subpatch_plane_map_iterator != mortar_3d_subpatch_plane_map.end() &&
+      mortar_3d_subpatch_plane_map_iterator->second != mortar_3d_subpatch_plane)
+    mooseError("We do not currently support using different mortar_3d_subpatch_plane options on "
+               "the same boundary primary-secondary surface pair. Please set "
+               "mortar_3d_subpatch_plane consistently for all constraints sharing the same "
+               "primary-secondary surface pairs.");
+  else
+    mortar_3d_subpatch_plane_map.insert(mortar_3d_subpatch_plane_map_iterator,
+                                        std::make_pair(boundary_key, mortar_3d_subpatch_plane));
+
   // Generate lower-d mesh
   if (mortar_interfaces.find(boundary_key) == mortar_interfaces.end())
   {
@@ -73,7 +90,8 @@ MortarInterfaceWarehouse::createMortarInterface(
                                                     periodic,
                                                     debug,
                                                     correct_edge_dropping,
-                                                    minimum_projection_angle));
+                                                    minimum_projection_angle,
+                                                    mortar_3d_subpatch_plane));
     if (inserted)
       it->second->initOutput();
   }

@@ -16,7 +16,6 @@
 #include "EquationSystem.h"
 
 class MFEMProblemSolve;
-class LORInterface;
 
 namespace Moose::MFEM
 {
@@ -41,9 +40,6 @@ public:
   /// Updates the solver at the operator level. Default implementation sets the operator on the
   /// wrapped MFEM solver
   virtual void SetOperator(mfem::OperatorHandle & op);
-
-  /// Set the wrapped MFEM solver parameters
-  virtual void SetSolverParameters(mfem::Solver & solver){};
 
   /// Update the solver following any changes to the EquationSystem it is responsible for solving.
   virtual void Update()

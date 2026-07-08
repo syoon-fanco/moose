@@ -42,14 +42,12 @@
     partial = True
     min_parallel = 2
   []
-  [continuity_sphere_hex27_geometric_subpatch_plane]
+  [continuity_sphere_hex8_geometric_subpatch_plane]
     type = 'RunApp'
-    capabilities = 'ad_size>=200'
     input = 'continuity_sphere_hex.i'
-    cli_args = 'Mesh/second_order=true Mesh/file/file=spheres_hex27.e Variables/T/order=SECOND '
-               'Constraints/mortar/mortar_3d_subpatch_plane=GEOMETRIC_NORMAL Outputs/exodus=false'
+    cli_args = 'Constraints/mortar/mortar_3d_subpatch_plane=GEOMETRIC_NORMAL Outputs/exodus=false'
     requirement = 'The system shall be able to run a solution continuity test case using a '
-                  'geometric-normal 3D mortar subpatch plane construction on a HEX27 mesh with '
+                  'geometric-normal 3D mortar subpatch plane construction on a HEX8 mesh with '
                   'curved geometry.'
   []
   [continuity_sphere_hex27-debug-mesh]
@@ -61,17 +59,15 @@
                'Constraints/mortar/debug_mesh=true Outputs/exodus=false'
     requirement = 'The system shall be able to write out a spatially three dimensional mortar mesh when requested through a mortar constraint'
   []
-  [continuity_sphere_hex27-geometric-plane-debug-mesh]
+  [continuity_sphere_hex8-geometric-plane-debug-mesh]
     type = 'Exodiff'
-    capabilities = 'ad_size>=200'
     input = 'continuity_sphere_hex.i'
-    exodiff = 'continuity_sphere_hex27_geometric_subpatch_plane_debug_2_1_undisplaced_mortar_segment_mesh.e'
-    cli_args = 'Mesh/second_order=true Mesh/file/file=spheres_hex27.e Variables/T/order=SECOND '
-               'Constraints/mortar/mortar_3d_subpatch_plane=GEOMETRIC_NORMAL '
+    exodiff = 'continuity_sphere_hex8_geometric_subpatch_plane_debug_2_1_undisplaced_mortar_segment_mesh.e'
+    cli_args = 'Constraints/mortar/mortar_3d_subpatch_plane=GEOMETRIC_NORMAL '
                'Constraints/mortar/debug_mesh=true Outputs/exodus=false '
-               'Outputs/file_base=continuity_sphere_hex27_geometric_subpatch_plane_debug'
+               'Outputs/file_base=continuity_sphere_hex8_geometric_subpatch_plane_debug'
     requirement = 'The system shall be able to write out a spatially three dimensional mortar mesh '
-                  'using geometric-normal subpatch plane construction on a HEX27 mesh with curved '
+                  'using geometric-normal subpatch plane construction on a HEX8 mesh with curved '
                   'geometry.'
   []
   [continuity_tet4]

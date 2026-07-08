@@ -95,6 +95,9 @@ NEML2ModelExecutor::NEML2ModelExecutor(const InputParameters & params)
     _manage_state_advance(getParam<bool>("manage_state_advance")),
     _debug_inputs_on_failure(getParam<bool>("debug_inputs_on_failure")),
     _output_ready(false),
+    // No derivative retained yet -> nothing stale; the retriever's undefined-derivative path (zero
+    // fill) covers the first steps. Only an actual batch resize (meshChanged) makes it invalid.
+    _derivative_valid(true),
     _error_message("")
 #endif
 {
@@ -212,6 +215,10 @@ void
 NEML2ModelExecutor::meshChanged()
 {
   _output_ready = false;
+  // The element-to-batch-index map is regenerated on a mesh change, resizing the batch. The retained
+  // input derivative is now stale (sized to the old batch); invalidate it so execute() recomputes it
+  // before any retriever reads it.
+  _derivative_valid = false;
   if (_manage_state_advance)
     mooseError("The mesh changed while `manage_state_advance = true` for NEML2 model executor '",
                name(),
@@ -248,11 +255,19 @@ NEML2ModelExecutor::execute()
     // Parameter derivatives are handled separately in solve()/extractOutputs(): because they are
     // typically consumed as outputs (e.g. inverse-optimization sensitivities), they are evaluated on
     // every pass so they are always current.
-    const bool compute_derivative = _fe_problem.currentlyComputingJacobian();
+    //
+    // Also recompute when the retained input derivative is no longer valid for the current batch
+    // (e.g. after a mesh change resized the batch); otherwise a residual sweep would reuse a stale,
+    // wrongly-sized derivative tensor and a retriever would index out of range.
+    const bool compute_derivative = _fe_problem.currentlyComputingJacobian() || !_derivative_valid;
 
     auto success = solve(compute_derivative);
     if (success)
+    {
       extractOutputs(compute_derivative);
+      if (compute_derivative)
+        _derivative_valid = true;
+    }
   }
 }
 

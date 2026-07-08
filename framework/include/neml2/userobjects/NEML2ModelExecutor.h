@@ -101,6 +101,14 @@ protected:
   /// flag that indicates if output data has been fully computed
   bool _output_ready;
 
+  /// Whether the retained input-derivative tensor is consistent with the current batch. The input
+  /// Jacobian is recomputed only on Jacobian evaluations (see execute()), so a pure residual sweep
+  /// reuses the retained derivative -- which is only safe while the batch is unchanged. Anything that
+  /// resizes the batch (e.g. meshChanged() regenerating the element-to-batch-index map on element
+  /// activation) invalidates it; execute() then forces one derivative recompute before it is read, so
+  /// a retriever never indexes a stale, wrongly-sized derivative.
+  bool _derivative_valid;
+
   /// The input variables of the material model (name -> (batch, *base_shape) tensor)
   std::map<std::string, at::Tensor> _in;
 

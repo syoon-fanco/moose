@@ -106,11 +106,36 @@ NEML2ToMOOSEMaterialProperty<T>::computeProperties()
   // The NEML2 output/derivative tensor is (batch, *base_shape) when batched; a leading batch
   // axis is present iff the tensor has more dims than the base shape of the MOOSE type T.
   const auto base_ndim = static_cast<int64_t>(NEML2Utils::Layout<T>::shape.size());
-  for (_qp = 0; _qp < _qrule->n_points(); ++_qp)
-    if (_value.dim() > base_ndim)
-      NEML2Utils::copyTensorToMOOSEData(_value[static_cast<int64_t>(i + _qp)], _prop[_qp]);
-    else
-      NEML2Utils::copyTensorToMOOSEData(_value, _prop[_qp]);
+  const bool batched = _value.dim() > base_ndim;
+
+  // Fast path: the retrieved output lives on the host (the default output_device) as a contiguous
+  // double buffer (see NEML2ModelExecutor::extractOutputs), so copy each element's data with a plain
+  // memcpy off data_ptr() rather than allocating an at::Tensor view per quadrature point. Fall back
+  // to the generic tensor copy only when the output was kept on an accelerator.
+  if (_value.is_cpu())
+  {
+    const Real * data = _value.template data_ptr<Real>();
+    const auto base_size = NEML2Utils::Layout<T>::strides[0];
+    for (_qp = 0; _qp < _qrule->n_points(); ++_qp)
+    {
+      // The batch-index map can outrun a not-yet-recomputed output/derivative tensor when the set of
+      // elements handled by the model grows mid-run (e.g. a moving subdomain adds elements before the
+      // next model evaluation). The generic tensor copy below relies on at::Tensor::operator[]'s
+      // bounds check throwing here; MOOSE catches that as a recoverable failure and cuts the time
+      // step, after which the model re-evaluates on the enlarged batch. The raw memcpy would instead
+      // read past the buffer, so guard it: on an out-of-range index fall back to the throwing copy to
+      // preserve that cut-back signal.
+      if (batched && static_cast<int64_t>(i + _qp) >= _value.size(0))
+        NEML2Utils::copyTensorToMOOSEData(_value[static_cast<int64_t>(i + _qp)], _prop[_qp]);
+      else
+        NEML2Utils::copyBlobToMOOSEData<T>(
+            batched ? data + static_cast<std::ptrdiff_t>(i + _qp) * base_size : data, _prop[_qp]);
+    }
+  }
+  else
+    for (_qp = 0; _qp < _qrule->n_points(); ++_qp)
+      NEML2Utils::copyTensorToMOOSEData(
+          batched ? _value[static_cast<int64_t>(i + _qp)] : _value, _prop[_qp]);
 }
 #endif
 

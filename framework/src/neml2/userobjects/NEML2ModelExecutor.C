@@ -428,8 +428,10 @@ NEML2ModelExecutor::extractOutputs(bool compute_derivative)
   {
     // retrieve outputs. The D2H copies to output_device() (host) below are synchronous, so with
     // solve()'s post-compute sync in place this phase's time reflects the transfer alone.
+    // .contiguous() so the consuming NEML2ToMOOSEMaterialProperty can read the batch with a plain
+    // per-element memcpy off data_ptr() instead of per-qp at::Tensor ops.
     for (auto & [y, target] : _retrieved_outputs)
-      target = _out[y].to(output_device());
+      target = _out[y].to(output_device()).contiguous();
 
     // clear output unless we need it for on-device state advance
     if (!_manage_state_advance)
@@ -447,7 +449,7 @@ NEML2ModelExecutor::extractOutputs(bool compute_derivative)
         {
           const auto & source = _dout_din[y][x];
           if (source.defined())
-            target = source.to(output_device());
+            target = source.to(output_device()).contiguous();
         }
       _dout_din.clear();
     }
@@ -462,7 +464,7 @@ NEML2ModelExecutor::extractOutputs(bool compute_derivative)
         {
           const auto & source = _dout_dparam[y][p];
           if (source.defined())
-            target = source.to(output_device());
+            target = source.to(output_device()).contiguous();
         }
       _dout_dparam.clear();
     }

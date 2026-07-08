@@ -13,6 +13,7 @@
 #include <vector>
 #include <utility>
 #include <algorithm>
+#include <cstring>
 
 #ifdef NEML2_ENABLED
 
@@ -175,6 +176,24 @@ copyTensorToMOOSEData(const at::Tensor & src, T & dest)
                                    Layout<T>::shape,
                                    at::TensorOptions().dtype(at::kDouble));
   dest_tensor.copy_(src.reshape(Layout<T>::shape));
+}
+
+/**
+ * @brief Copy one element's worth of doubles from a contiguous host buffer into a MOOSE datum of
+ * type T.
+ *
+ * This is the raw-pointer analogue of copyTensorToMOOSEData: \p src must point at a run of
+ * Layout<T>::strides[0] doubles (one element) inside a contiguous, host-resident, double-typed
+ * buffer -- e.g. the data of a NEML2 output tensor already moved to the host. It performs a plain
+ * memcpy with no per-call at::Tensor allocation/dispatch, which matters when retrieving outputs
+ * element-by-element over a large batch. The layout assumption is identical to
+ * copyTensorToMOOSEData (row-major, matching Layout<T>).
+ */
+template <typename T>
+void
+copyBlobToMOOSEData(const Real * src, T & dest)
+{
+  std::memcpy(reinterpret_cast<Real *>(&dest), src, Layout<T>::strides[0] * sizeof(Real));
 }
 
 static std::string NEML2_help_message = R""""(

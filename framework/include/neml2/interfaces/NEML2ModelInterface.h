@@ -172,8 +172,9 @@ NEML2ModelInterface<T>::validParams()
       "0.");
   params.addParam<std::string>(
       "output_device",
-      "Device on which to store the outputs, following the same schema as a single 'device' entry. "
-      "Defaults to the model's compute device.");
+      "Device on which to store the model outputs, following the same schema as a single 'device' "
+      "entry. Defaults to cpu, where MOOSE consumes them. Set this only if a downstream object needs "
+      "the outputs on a specific device.");
 
   return params;
 }
@@ -198,9 +199,12 @@ NEML2ModelInterface<T>::NEML2ModelInterface(const InputParameters & params, P &&
     // makeModelHandle parses the runtime parameters; _device is the handle's resolved device.
     _model(makeModelHandle(params, *this)),
     _device(_model->device()),
+    // Default the output device to the host: the outputs feed MOOSE material properties, whose
+    // retrievers read them element by element, so leaving them on an accelerator would turn a single
+    // bulk device-to-host copy into thousands of per-element copies.
     _output_device(params.isParamValid("output_device")
                        ? at::Device(params.get<std::string>("output_device"))
-                       : _device)
+                       : at::Device(at::kCPU))
 {
 }
 

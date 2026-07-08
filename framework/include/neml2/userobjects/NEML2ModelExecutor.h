@@ -72,11 +72,19 @@ protected:
   /// Fill input variables using the gatherers
   virtual void fillInputs();
 
-  /// Perform the material update
-  virtual bool solve();
+  /// Perform the material update. Evaluates the value only, or the value and its derivatives when
+  /// \p compute_derivative is true.
+  virtual bool solve(bool compute_derivative);
 
-  /// Extract outputs and their derivatives with respect to the input variables
-  virtual void extractOutputs();
+  /// Extract outputs, and their derivatives with respect to the input variables when
+  /// \p compute_derivative is true.
+  virtual void extractOutputs(bool compute_derivative);
+
+  /// Block until all asynchronous device (CUDA) work has completed. On CUDA, NEML2 kernels are
+  /// launched asynchronously, so a TIME_SECTION would otherwise attribute their time to whatever
+  /// later forces an implicit sync (e.g. the output D2H copy) rather than to the phase that
+  /// launched them. Calling this at phase boundaries makes the per-phase timings fair. No-op on CPU.
+  void deviceSynchronize();
 
   /// Save stateful variables for on-device state advance
   void advanceState();

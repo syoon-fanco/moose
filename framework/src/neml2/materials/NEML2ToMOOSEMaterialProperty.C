@@ -91,6 +91,16 @@ NEML2ToMOOSEMaterialProperty<T>::computeProperties()
   if (!_execute_neml2_model.outputReady())
     return;
 
+  // A derivative retriever's tensor is produced only on passes that compute the derivative (see
+  // NEML2ModelExecutor::solve). If it has not been computed (e.g. an input derivative on a step where
+  // no Jacobian was assembled), report the derivative as zero.
+  if (!_value.defined())
+  {
+    for (_qp = 0; _qp < _qrule->n_points(); ++_qp)
+      MathUtils::mooseSetToZero(_prop[_qp]);
+    return;
+  }
+
   // look up start index for current element
   const auto i = _execute_neml2_model.getBatchIndex(_current_elem->id());
   // The NEML2 output/derivative tensor is (batch, *base_shape) when batched; a leading batch

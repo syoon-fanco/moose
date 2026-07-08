@@ -29,7 +29,6 @@
 
 class MooseObject;
 class Action;
-class SubProblem;
 
 namespace NEML2Utils
 {
@@ -193,9 +192,6 @@ To debug NEML2 related issues:
 )"""";
 
 #endif // NEML2_ENABLED
-
-/// Determine whether the NEML2 material model should be evaluated
-bool shouldCompute(const SubProblem &);
 
 /**
  * Augment docstring if NEML2 is not enabled

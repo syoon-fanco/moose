@@ -8,7 +8,6 @@
 //* https://www.gnu.org/licenses/lgpl-2.1.html
 
 #include "NEML2Utils.h"
-#include "SubProblem.h"
 
 namespace NEML2Utils
 {
@@ -37,24 +36,6 @@ stringify(MOOSEIOType type)
 
 static const std::string missing_neml2 = "The `NEML2` library is required but not enabled. Refer "
                                          "to the documentation for guidance on how to enable it.";
-
-bool
-shouldCompute(const SubProblem & problem)
-{
-  // NEML2 computes residual and Jacobian together at EXEC_LINEAR
-  // There is no work to be done at EXEC_NONLINEAR **UNLESS** we are computing the Jacobian for
-  // automatic scaling.
-  if (problem.computingScalingJacobian())
-    return true;
-
-  if (problem.currentlyComputingResidualAndJacobian())
-    return true;
-
-  if (problem.currentlyComputingJacobian())
-    return false;
-
-  return true;
-}
 
 std::string
 docstring(const std::string & desc)

@@ -18,6 +18,20 @@
 #include "libmesh/id_types.h"
 #include "neml2/csrc/aoti/Exception.h"
 
+// torch::cuda::synchronize() (declared in <torch/cuda.h>, defined in libtorch) does a full device
+// synchronization -- see deviceSynchronize(). We cannot include <torch/cuda.h> here: it lives under
+// torch/csrc/api/include (not necessarily on MOOSE's include path), and the lower-level c10/cuda
+// sync headers transitively include <cuda_runtime.h>, which is not on the include path either.
+// Forward-declare the stable frontend symbol instead; it is resolved from libtorch (always linked)
+// and is present even in a CPU-only torch, where deviceSynchronize() never reaches the call.
+namespace torch
+{
+namespace cuda
+{
+void synchronize(int64_t device_index);
+}
+}
+
 // parseLag / lagName / contains are shared with NEML2Action and live in NEML2Utils so the NEML2
 // unity build does not see duplicate definitions.
 using NEML2Utils::contains;
@@ -64,9 +78,8 @@ NEML2ModelExecutor::validParams()
       {},
       "List of MOOSE*ToNEML2 user objects gathering MOOSE data as NEML2 model parameters");
 
-  // Since we use the NEML2 model to evaluate the residual AND the Jacobian at the same time, we
-  // want to execute this user object only at execute_on = LINEAR (i.e. during residual evaluation).
-  // The NONLINEAR exec flag below is for computing Jacobian during automatic scaling.
+  // The executor evaluates on EXEC_LINEAR (residual), EXEC_NONLINEAR (Jacobian) and, for on-device
+  // state advance, EXEC_TIMESTEP_END.
   ExecFlagEnum execute_options = MooseUtils::getDefaultExecFlagEnum();
   execute_options = {EXEC_INITIAL, EXEC_LINEAR, EXEC_NONLINEAR, EXEC_TIMESTEP_END};
   params.set<ExecFlagEnum>("execute_on") = execute_options;
@@ -190,9 +203,6 @@ NEML2ModelExecutor::addGatheredParameter(const UserObjectName & gatherer_name,
 void
 NEML2ModelExecutor::initialize()
 {
-  if (!NEML2Utils::shouldCompute(_fe_problem))
-    return;
-
   _output_ready = false;
   _error = false;
   _error_message.clear();
@@ -201,9 +211,6 @@ NEML2ModelExecutor::initialize()
 void
 NEML2ModelExecutor::meshChanged()
 {
-  if (!NEML2Utils::shouldCompute(_fe_problem))
-    return;
-
   _output_ready = false;
   if (_manage_state_advance)
     mooseError("The mesh changed while `manage_state_advance = true` for NEML2 model executor '",
@@ -214,9 +221,9 @@ NEML2ModelExecutor::meshChanged()
 void
 NEML2ModelExecutor::execute()
 {
-  if (!NEML2Utils::shouldCompute(_fe_problem))
-    return;
-
+  // Nothing to recompute at EXEC_TIMESTEP_END: the value, parameter derivatives, and input Jacobian
+  // are all retained from the solve (see below), so output/coupling consumers read the retained
+  // tensors. The only job here is the optional on-device state advance after a converged step.
   if (_current_execute_flag == EXEC_TIMESTEP_END)
   {
     if (_manage_state_advance && _fe_problem.solverSystemConverged(/*sys_num=*/0))
@@ -232,15 +239,34 @@ NEML2ModelExecutor::execute()
 
   if (_t_step > 0)
   {
-    auto success = solve();
+    // Compute the (comparatively expensive) input Jacobian only when MOOSE is assembling the
+    // Jacobian -- currentlyComputingJacobian() is set for a Jacobian evaluation, the automatic-
+    // scaling Jacobian, and a combined residual-and-Jacobian evaluation. A pure residual evaluation
+    // (line search, damping, JFNK residuals) takes the value-only path. (We cannot key off the
+    // residual flag: the tagged residual path never sets currentlyComputingResidual().) Consumers
+    // reading the input derivative at EXEC_TIMESTEP_END therefore see the last Jacobian's value.
+    // Parameter derivatives are handled separately in solve()/extractOutputs(): because they are
+    // typically consumed as outputs (e.g. inverse-optimization sensitivities), they are evaluated on
+    // every pass so they are always current.
+    const bool compute_derivative = _fe_problem.currentlyComputingJacobian();
+
+    auto success = solve(compute_derivative);
     if (success)
-      extractOutputs();
+      extractOutputs(compute_derivative);
   }
+}
+
+void
+NEML2ModelExecutor::deviceSynchronize()
+{
+  if (device().is_cuda())
+    torch::cuda::synchronize(device().index());
 }
 
 void
 NEML2ModelExecutor::fillInputs()
 {
+  TIME_SECTION("NEML2::fillInputs", 1, "Gathering NEML2 inputs and copying them to the device");
   try
   {
     for (const auto & uo : _gatherers)
@@ -262,6 +288,10 @@ NEML2ModelExecutor::fillInputs()
     for (auto & [pname, pval] : _model_params)
       model().set_parameter(pname, pval.to(device()));
     _model_params.clear();
+
+    // The H2D copies above are asynchronous on CUDA; block so this phase's time reflects the
+    // transfer rather than leaking into the next synchronization point.
+    deviceSynchronize();
   }
   catch (std::exception & e)
   {
@@ -294,27 +324,42 @@ NEML2ModelExecutor::advanceState()
 }
 
 bool
-NEML2ModelExecutor::solve()
+NEML2ModelExecutor::solve(bool compute_derivative)
 {
   try
   {
-    // Evaluate the NEML2 material model (value + Jacobian)
-    TIME_SECTION("NEML2 solve", 3, "Solving NEML2 material model");
+    // Evaluate the NEML2 material model. The value is always computed; the (comparatively expensive)
+    // derivatives are computed selectively:
+    //   - input Jacobian d(output)/d(input): only when MOOSE is assembling the Jacobian (compute_-
+    //     derivative). A pure residual evaluation skips it.
+    //   - parameter Jacobian d(output)/d(parameter): whenever any object requested it, on EVERY pass,
+    //     because parameter derivatives are consumed as outputs (e.g. inverse-optimization
+    //     sensitivities) and must be current whenever they are read.
+    // Each of jacobian()/param_jacobian() also returns the value, so we only fall back to the
+    // value-only forward() when neither derivative is needed.
+    TIME_SECTION("NEML2::solve", 1, "Evaluating the NEML2 model");
 
-    auto [out, dout_din] = model().jacobian(_in);
-    _out = std::move(out);
-    _dout_din = std::move(dout_din);
+    const bool compute_parameter_derivative = !_retrieved_parameter_derivatives.empty();
 
-    // Parameter Jacobian d(output)/d(parameter), only when some object requested it.
-    // param_jacobian recomputes the (identical) outputs via reverse-mode AD over the model
-    // parameters; the input chain rule above is independent of it.
-    if (!_retrieved_parameter_derivatives.empty())
+    if (compute_derivative)
     {
-      // .first repeats the (identical) outputs already obtained from jacobian(); keep only the
-      // parameter-derivative blocks.
-      auto param_jac = model().param_jacobian(_in);
-      _dout_dparam = std::move(param_jac.second);
+      auto [out, dout_din] = model().jacobian(_in);
+      _out = std::move(out);
+      _dout_din = std::move(dout_din);
     }
+    if (compute_parameter_derivative)
+    {
+      // .first repeats the (identical) outputs; keep only the parameter-derivative blocks.
+      auto [out, dout_dparam] = model().param_jacobian(_in);
+      _out = std::move(out);
+      _dout_dparam = std::move(dout_dparam);
+    }
+    if (!compute_derivative && !compute_parameter_derivative)
+      _out = model().value(_in);
+
+    // NEML2 launches its kernels asynchronously on CUDA; block here so the compute time is
+    // attributed to this section instead of leaking into the output D2H copy in extractOutputs().
+    deviceSynchronize();
 
     if (!_manage_state_advance)
       _in.clear();
@@ -376,11 +421,13 @@ NEML2ModelExecutor::solve()
 }
 
 void
-NEML2ModelExecutor::extractOutputs()
+NEML2ModelExecutor::extractOutputs(bool compute_derivative)
 {
+  TIME_SECTION("NEML2::extractOutputs", 1, "Copying NEML2 outputs and derivatives back to the host");
   try
   {
-    // retrieve outputs
+    // retrieve outputs. The D2H copies to output_device() (host) below are synchronous, so with
+    // solve()'s post-compute sync in place this phase's time reflects the transfer alone.
     for (auto & [y, target] : _retrieved_outputs)
       target = _out[y].to(output_device());
 
@@ -388,27 +435,37 @@ NEML2ModelExecutor::extractOutputs()
     if (!_manage_state_advance)
       _out.clear();
 
-    // retrieve derivatives J[y][x]
-    for (auto & [y, dy] : _retrieved_derivatives)
-      for (auto & [x, target] : dy)
-      {
-        const auto & source = _dout_din[y][x];
-        if (source.defined())
-          target = source.to(output_device());
-      }
+    // Input derivatives are produced only on Jacobian evaluations (see solve()); a pure residual
+    // evaluation leaves the previously retrieved input derivatives untouched -- they are not read
+    // until the next Jacobian assembly, and consumers reading them for output at EXEC_TIMESTEP_END
+    // see the last Jacobian's value.
+    if (compute_derivative)
+    {
+      // retrieve derivatives J[y][x]
+      for (auto & [y, dy] : _retrieved_derivatives)
+        for (auto & [x, target] : dy)
+        {
+          const auto & source = _dout_din[y][x];
+          if (source.defined())
+            target = source.to(output_device());
+        }
+      _dout_din.clear();
+    }
 
-    // retrieve parameter derivatives P[y][p]
-    for (auto & [y, dy] : _retrieved_parameter_derivatives)
-      for (auto & [p, target] : dy)
-      {
-        const auto & source = _dout_dparam[y][p];
-        if (source.defined())
-          target = source.to(output_device());
-      }
-
-    // clear derivatives
-    _dout_din.clear();
-    _dout_dparam.clear();
+    // Parameter derivatives are computed on every pass they are requested (see solve()), so retrieve
+    // them whenever any were requested -- they stay current for output/coupling consumers.
+    if (!_retrieved_parameter_derivatives.empty())
+    {
+      // retrieve parameter derivatives P[y][p]
+      for (auto & [y, dy] : _retrieved_parameter_derivatives)
+        for (auto & [p, target] : dy)
+        {
+          const auto & source = _dout_dparam[y][p];
+          if (source.defined())
+            target = source.to(output_device());
+        }
+      _dout_dparam.clear();
+    }
   }
   catch (std::exception & e)
   {
@@ -421,9 +478,6 @@ NEML2ModelExecutor::extractOutputs()
 void
 NEML2ModelExecutor::finalize()
 {
-  if (!NEML2Utils::shouldCompute(_fe_problem))
-    return;
-
   // See if any rank failed
   processor_id_type pid;
   _communicator.maxloc(_error, pid);

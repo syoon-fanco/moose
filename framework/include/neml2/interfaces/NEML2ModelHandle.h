@@ -56,6 +56,10 @@ public:
 
   /// @name Evaluation
   ///@{
+  /// Evaluate the model only (outputs, no derivatives). Used on pure residual evaluations -- line
+  /// search, damping, JFNK residuals -- to skip the (comparatively expensive) derivative.
+  virtual std::map<std::string, at::Tensor>
+  value(const std::map<std::string, at::Tensor> & inputs) const = 0;
   /// Evaluate the model and its full input Jacobian.
   virtual std::pair<std::map<std::string, at::Tensor>, neml2::aoti::VariablePairJacobian>
   jacobian(const std::map<std::string, at::Tensor> & inputs) const = 0;
@@ -114,6 +118,11 @@ public:
   {
     _m.set_parameter(name, value);
   }
+  std::map<std::string, at::Tensor>
+  value(const std::map<std::string, at::Tensor> & inputs) const override
+  {
+    return _m.forward(inputs);
+  }
   at::Device device() const override { return _m.device(); }
 
 private:
@@ -167,6 +176,11 @@ public:
   void set_parameter(const std::string & name, const at::Tensor & value) override
   {
     _m.set_parameter(name, value);
+  }
+  std::map<std::string, at::Tensor>
+  value(const std::map<std::string, at::Tensor> & inputs) const override
+  {
+    return _m.forward(inputs);
   }
   at::Device device() const override { return _m.device(); }
 

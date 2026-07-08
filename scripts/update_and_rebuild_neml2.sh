@@ -43,7 +43,7 @@ if [[ "$#" -eq 1 ]] && [[ "$1" == "--help" ]]; then
   echo "  NEML2_SRC_DIR  Path to a custom NEML2 source directory. If set,"
   echo "                 --skip-submodule-update is assumed. Default:"
   echo "                 <MOOSE_DIR>/framework/contrib/neml2."
-  echo "  NEML2_JOBS     Number of parallel build jobs. Default: <MOOSE_JOBS>, else all cores."
+  echo "  NEML2_JOBS     Number of parallel build jobs. Default: <MOOSE_JOBS>, else 1."
   echo
   echo "Command-line arguments:"
   echo "  --help                   Display this message and exit"
@@ -79,7 +79,9 @@ if [[ -z "$NEML2_JOBS" ]]; then
   if [[ -n "$MOOSE_JOBS" ]]; then
     NEML2_JOBS=$MOOSE_JOBS
   else
-    NEML2_JOBS=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)
+    # Do not silently saturate the machine: default to a serial build unless the user opts into
+    # more parallelism via NEML2_JOBS or MOOSE_JOBS.
+    NEML2_JOBS=1
   fi
 fi
 

@@ -42,17 +42,21 @@ ComputeLagrangianStressPK1::computeQpCauchyStress()
   {
     _cauchy_stress[_qp] = _pk1_stress[_qp] * _F[_qp].transpose() / _F[_qp].det();
 
-    auto f = _inv_df[_qp].inverse();
-    usingTensorIndices(i_, j_, k_, l_);
-    _cauchy_jacobian[_qp] = _cauchy_stress[_qp].times<i_, l_, j_, k_>(f) -
-                            _cauchy_stress[_qp].times<i_, j_, k_, l_>(f.transpose());
-    _cauchy_jacobian[_qp] +=
-        _pk1_jacobian[_qp].tripleProductJkl(_F[_qp], f.transpose(), _F[_qp]) / _F[_qp].det();
+    if (_need_jacobian)
+    {
+      auto f = _inv_df[_qp].inverse();
+      usingTensorIndices(i_, j_, k_, l_);
+      _cauchy_jacobian[_qp] = _cauchy_stress[_qp].times<i_, l_, j_, k_>(f) -
+                              _cauchy_stress[_qp].times<i_, j_, k_, l_>(f.transpose());
+      _cauchy_jacobian[_qp] +=
+          _pk1_jacobian[_qp].tripleProductJkl(_F[_qp], f.transpose(), _F[_qp]) / _F[_qp].det();
+    }
   }
   // Small deformations these are the same
   else
   {
     _cauchy_stress[_qp] = _pk1_stress[_qp];
-    _cauchy_jacobian[_qp] = _pk1_jacobian[_qp];
+    if (_need_jacobian)
+      _cauchy_jacobian[_qp] = _pk1_jacobian[_qp];
   }
 }

@@ -24,6 +24,7 @@ ComputeLagrangianStressBase::validParams()
 ComputeLagrangianStressBase::ComputeLagrangianStressBase(const InputParameters & parameters)
   : Material(parameters),
     _large_kinematics(getParam<bool>("large_kinematics")),
+    _need_jacobian(true),
     _base_name(isParamValid("base_name") ? getParam<std::string>("base_name") + "_" : ""),
     _cauchy_stress(declareProperty<RankTwoTensor>(_base_name + "cauchy_stress")),
     _cauchy_jacobian(declareProperty<RankFourTensor>(_base_name + "cauchy_jacobian")),
@@ -41,5 +42,7 @@ ComputeLagrangianStressBase::initQpStatefulProperties()
 void
 ComputeLagrangianStressBase::computeQpProperties()
 {
+  _need_jacobian = _fe_problem.currentlyComputingJacobian() ||
+                   _fe_problem.currentlyComputingResidualAndJacobian();
   computeQpStressUpdate();
 }

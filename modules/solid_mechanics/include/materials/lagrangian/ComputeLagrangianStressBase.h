@@ -69,6 +69,12 @@ protected:
   /// If true use large deformations
   const bool _large_kinematics;
 
+  /// Whether the Jacobian (tangent) material properties are needed this evaluation. The
+  /// cauchy/pk1 Jacobians are consumed only by the Lagrangian kernels during Jacobian assembly, so
+  /// on a residual-only sweep the (comparatively expensive) tangent updates are skipped. Set in
+  /// computeQpProperties() before each stress update.
+  bool _need_jacobian;
+
   /// Prepend to the material properties
   const std::string _base_name;
 

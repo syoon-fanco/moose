@@ -38,5 +38,6 @@ void
 ComputeLagrangianCauchyCustomStress::computeQpCauchyStress()
 {
   _cauchy_stress[_qp] = _custom_stress[_qp];
-  _cauchy_jacobian[_qp] = _custom_jacobian[_qp];
+  if (_need_jacobian)
+    _cauchy_jacobian[_qp] = _custom_jacobian[_qp];
 }

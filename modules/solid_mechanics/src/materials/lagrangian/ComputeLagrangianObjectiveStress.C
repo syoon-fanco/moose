@@ -71,7 +71,8 @@ ComputeLagrangianObjectiveStress::computeQpCauchyStress()
   if (!_large_kinematics)
   {
     _cauchy_stress[_qp] = _small_stress[_qp];
-    _cauchy_jacobian[_qp] = _small_jacobian[_qp];
+    if (_need_jacobian)
+      _cauchy_jacobian[_qp] = _small_jacobian[_qp];
   }
   else
   {
@@ -99,8 +100,11 @@ ComputeLagrangianObjectiveStress::objectiveUpdateTruesdell(const RankTwoTensor &
   auto [S, Jinv] = advectStress(_cauchy_stress_old[_qp] + dS, dL);
 
   // Get the appropriate tangent tensor
-  RankFourTensor U = stressAdvectionDerivative(S);
-  _cauchy_jacobian[_qp] = cauchyJacobian(Jinv, U);
+  if (_need_jacobian)
+  {
+    RankFourTensor U = stressAdvectionDerivative(S);
+    _cauchy_jacobian[_qp] = cauchyJacobian(Jinv, U);
+  }
 
   return S;
 }
@@ -118,10 +122,13 @@ ComputeLagrangianObjectiveStress::objectiveUpdateJaumann(const RankTwoTensor & d
   auto [S, Jinv] = advectStress(_cauchy_stress_old[_qp] + dS, dW);
 
   // Get the appropriate tangent tensor
-  RankTwoTensor I = RankTwoTensor::Identity();
-  RankFourTensor ddW_ddL = 0.5 * (I.times<i, k, j, l>(I) - I.times<i, l, j, k>(I));
-  RankFourTensor U = stressAdvectionDerivative(S) * ddW_ddL;
-  _cauchy_jacobian[_qp] = cauchyJacobian(Jinv, U);
+  if (_need_jacobian)
+  {
+    RankTwoTensor I = RankTwoTensor::Identity();
+    RankFourTensor ddW_ddL = 0.5 * (I.times<i, k, j, l>(I) - I.times<i, l, j, k>(I));
+    RankFourTensor U = stressAdvectionDerivative(S) * ddW_ddL;
+    _cauchy_jacobian[_qp] = cauchyJacobian(Jinv, U);
+  }
 
   return S;
 }
@@ -142,13 +149,16 @@ ComputeLagrangianObjectiveStress::objectiveUpdateGreenNaghdi(const RankTwoTensor
   auto [S, Jinv] = advectStress(_cauchy_stress_old[_qp] + dS, dO);
 
   // Get the appropriate tangent tensor
-  RankFourTensor d_R_d_F = (*_d_rotation_d_def_grad)[_qp];
-  RankFourTensor d_F_d_dL = _inv_df[_qp].inverse().times<i, k, l, j>(_def_grad[_qp]);
-  RankTwoTensor T = (*_rotation_old)[_qp].transpose() * _inv_df[_qp];
-  RankFourTensor d_dO_d_dL =
-      T.times<m, j, i, m, k, l>(d_R_d_F * d_F_d_dL) - dR.times<i, k, j, l>(I);
-  RankFourTensor U = stressAdvectionDerivative(S) * d_dO_d_dL;
-  _cauchy_jacobian[_qp] = cauchyJacobian(Jinv, U);
+  if (_need_jacobian)
+  {
+    RankFourTensor d_R_d_F = (*_d_rotation_d_def_grad)[_qp];
+    RankFourTensor d_F_d_dL = _inv_df[_qp].inverse().times<i, k, l, j>(_def_grad[_qp]);
+    RankTwoTensor T = (*_rotation_old)[_qp].transpose() * _inv_df[_qp];
+    RankFourTensor d_dO_d_dL =
+        T.times<m, j, i, m, k, l>(d_R_d_F * d_F_d_dL) - dR.times<i, k, j, l>(I);
+    RankFourTensor U = stressAdvectionDerivative(S) * d_dO_d_dL;
+    _cauchy_jacobian[_qp] = cauchyJacobian(Jinv, U);
+  }
 
   return S;
 }
@@ -195,11 +205,14 @@ ComputeLagrangianObjectiveStress::polarDecomposition()
   RankTwoTensor Uinv = MathUtils::sqrt(C).inverse().get();
   (*_rotation)[_qp] = _def_grad[_qp] * Uinv;
 
-  // Derivative of rotation w.r.t. the deformation gradient
-  RankTwoTensor I = RankTwoTensor::Identity();
-  RankTwoTensor Y = (*_stretch)[_qp].trace() * I - (*_stretch)[_qp];
-  RankTwoTensor Z = (*_rotation)[_qp] * Y;
-  RankTwoTensor O = Z * (*_rotation)[_qp].transpose();
-  usingTensorIndices(i, j, k, l);
-  (*_d_rotation_d_def_grad)[_qp] = (O.times<i, k, l, j>(Y) - Z.times<i, l, k, j>(Z)) / Y.det();
+  // Derivative of rotation w.r.t. the deformation gradient (Jacobian only)
+  if (_need_jacobian)
+  {
+    RankTwoTensor I = RankTwoTensor::Identity();
+    RankTwoTensor Y = (*_stretch)[_qp].trace() * I - (*_stretch)[_qp];
+    RankTwoTensor Z = (*_rotation)[_qp] * Y;
+    RankTwoTensor O = Z * (*_rotation)[_qp].transpose();
+    usingTensorIndices(i, j, k, l);
+    (*_d_rotation_d_def_grad)[_qp] = (O.times<i, k, l, j>(Y) - Z.times<i, l, k, j>(Z)) / Y.det();
+  }
 }

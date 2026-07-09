@@ -16,7 +16,6 @@
 
 namespace Moose::MFEM
 {
-class EquationSystem;
 
 /// Interface inherited by ProblemOperator and TimeDependentProblemOperator. Removes duplicated code in both classes.
 class ProblemOperatorBase
@@ -36,10 +35,13 @@ public:
   mfem::BlockVector _true_x, _true_rhs;
 
 protected:
-  /// Solve the current equation system/operator using the configured nonlinear solver or linear
+  /// Solve the current system operator using the configured nonlinear solver or linear
   /// solver for a purely linear problem
-  void
-  SolveWithOperator(EquationSystem & equation_system, const mfem::Vector & rhs, mfem::Vector & x);
+  void SolveWithOperator(mfem::Operator & system_operator,
+                         const mfem::Vector & rhs,
+                         mfem::Vector & x,
+                         const bool nonlinear,
+                         mfem::OperatorHandle & linear_operator);
 
   /// Reference to the current problem.
   MFEMProblem & _problem;

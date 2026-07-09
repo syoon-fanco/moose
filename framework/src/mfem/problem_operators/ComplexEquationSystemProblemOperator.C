@@ -55,7 +55,7 @@ ComplexEquationSystemProblemOperator::Solve()
   BuildEquationSystemOperator();
 
   auto * const es = GetEquationSystem();
-  SolveWithOperator(*es, _true_rhs, _true_x);
+  SolveWithOperator(*es, _true_rhs, _true_x, es->Nonlinear(), es->GetLinearOperator());
 
   es->SetTrialVariablesFromTrueVectors(_true_x);
 }

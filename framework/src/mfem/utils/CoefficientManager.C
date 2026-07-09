@@ -11,6 +11,7 @@
 
 #include "MooseStringUtils.h"
 #include "CoefficientManager.h"
+#include "MFEMQuadratureFunctionCoefficientBase.h"
 #include <algorithm>
 
 namespace Moose::MFEM
@@ -202,6 +203,18 @@ CoefficientManager::setTime(const mfem::real_t time)
   this->_scalar_coeffs.setTime(time);
   this->_vector_coeffs.setTime(time);
   this->_matrix_coeffs.setTime(time);
+}
+
+void
+CoefficientManager::invalidateQuadratureFunctions()
+{
+  auto invalidate = [](auto & coef)
+  {
+    if (auto * const qf_coef = dynamic_cast<MFEMQuadratureFunctionCoefficientBase *>(&coef))
+      qf_coef->invalidate();
+  };
+  this->_scalar_coeffs.apply(invalidate);
+  this->_vector_coeffs.apply(invalidate);
 }
 }
 

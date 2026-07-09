@@ -84,6 +84,16 @@ MOOSEQuantityToNEML2<T, state>::MOOSEQuantityToNEML2(const InputParameters & par
     _batched(_type != NEML2Utils::MOOSEIOType::TIME && _type != NEML2Utils::MOOSEIOType::SCALAR)
 #endif
 {
+#ifdef NEML2_ENABLED
+  // A VARIABLE gatherer reads the field through getStandardVariable(...).sln()/slnOld() rather than
+  // the Coupleable interface, so the variable is not otherwise part of this user object's reinit set.
+  // Register it as a dependency so MOOSE refreshes its elemental solution before each execute();
+  // without this, .sln() can carry a stale (one-timestep-lagged) value depending on what else in the
+  // problem happens to force the variable's reinit. Mirrors ElementIntegralVariableUserObject.
+  if (_type == NEML2Utils::MOOSEIOType::VARIABLE)
+    addMooseVariableDependency(
+        &this->_fe_problem.getStandardVariable(_tid, getParam<std::string>("from_moose")));
+#endif
 }
 
 #ifdef NEML2_ENABLED

@@ -3,9 +3,6 @@
         "cv_scores": {
             "type": "CrossValidationScores",
             "values": {
-                "gp_surr": {
-                    "type": "std::vector<std::vector<double>>"
-                },
                 "np_surr": {
                     "type": "std::vector<std::vector<double>>"
                 },
@@ -21,18 +18,11 @@
     "time_steps": [
         {
             "cv_scores": {
-                "gp_surr": [
-                    [
-                        2.9008254067550547,
-                        3.3214224765207,
-                        4.872343047673496
-                    ]
-                ],
                 "np_surr": [
                     [
-                        7.354381697450355,
-                        6.213144835306278,
-                        7.6440625444211845
+                        8.083719028212807,
+                        9.333672230328466,
+                        7.841425702031651
                     ]
                 ],
                 "pc_surr": [

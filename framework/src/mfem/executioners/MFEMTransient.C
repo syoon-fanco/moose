@@ -48,7 +48,7 @@ MFEMTransient::init()
   TransientBase::init();
 
   if (_mfem_problem_data.nonlinear_solver)
-    _mfem_problem_data.eqn_system->SetSolverRequiresGradient(
+    _mfem_problem_data.eqn_system->SetGradientRequired(
         _mfem_problem_data.nonlinear_solver->RequiresGradient());
 
   // Set up initial conditions

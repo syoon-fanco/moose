@@ -223,7 +223,8 @@ AutomaticMortarGeneration::AutomaticMortarGeneration(
     bool periodic,
     const bool debug,
     const bool correct_edge_dropping,
-    const Real minimum_projection_angle)
+    const Real minimum_projection_angle,
+    const Mortar3DSubpatchPlane mortar_3d_subpatch_plane)
   : ConsoleStreamInterface(app),
     _app(app),
     _mesh(mesh_in),
@@ -235,7 +236,8 @@ AutomaticMortarGeneration::AutomaticMortarGeneration(
     // displaced meshes are always replicated; otherwise follow the parent mesh.
     _distributed(_mesh.mesh_dimension() == 3 ? true : (!_on_displaced && !_mesh.is_replicated())),
     _correct_edge_dropping(correct_edge_dropping),
-    _minimum_projection_angle(minimum_projection_angle)
+    _minimum_projection_angle(minimum_projection_angle),
+    _mortar_3d_subpatch_plane(mortar_3d_subpatch_plane)
 {
   _primary_secondary_boundary_id_pairs.push_back(boundary_key);
   _primary_requested_boundary_ids.insert(boundary_key.first);
@@ -1074,6 +1076,41 @@ AutomaticMortarGeneration::buildMortarSegmentMesh3d()
       }
     };
 
+    // Return the unoriented geometric normal for the linearized secondary subpatch. The caller
+    // orients this normal with the averaged nodal normal so the primary/secondary side convention
+    // remains the same as in the nodal-normal method.
+    auto get_sub_elem_geometric_normal = [](const std::vector<Point> & nodes)
+    {
+      Point geometric_normal;
+      if (nodes.size() == 3)
+      {
+        const Point dxdxi = nodes[1] - nodes[0];
+        const Point dxdeta = nodes[2] - nodes[0];
+        geometric_normal = dxdxi.cross(dxdeta);
+      }
+      else if (nodes.size() == 4)
+      {
+        // These are the bilinear center tangents for the subpatch vertex ordering used above.
+        // They avoid choosing one of the two quad diagonals as the plane normal definition.
+        const Point dxdxi = 0.25 * (nodes[1] + nodes[2] - nodes[0] - nodes[3]);
+        const Point dxdeta = 0.25 * (nodes[2] + nodes[3] - nodes[0] - nodes[1]);
+        geometric_normal = dxdxi.cross(dxdeta);
+      }
+      else
+        mooseError("GEOMETRIC_NORMAL 3D mortar subpatch plane construction only supports "
+                   "triangular and quadrilateral subpatches, but received ",
+                   nodes.size(),
+                   " nodes.");
+
+      const auto normal_norm = geometric_normal.norm();
+      if (normal_norm <= TOLERANCE)
+        mooseError("GEOMETRIC_NORMAL 3D mortar subpatch plane construction encountered a "
+                   "degenerate secondary subpatch.");
+
+      geometric_normal /= normal_norm;
+      return geometric_normal;
+    };
+
     /**
      *  Step 1: Build mortar segments for all secondary elements
      */
@@ -1117,7 +1154,7 @@ AutomaticMortarGeneration::buildMortarSegmentMesh3d()
 
         // Secondary sub-element center, normal, and nodes
         Point center;
-        Point normal;
+        Point averaged_normal;
         std::vector<Point> nodes(sub_elem_nodes.size());
 
         // Loop through sub_element nodes, collect points and compute center and normal
@@ -1126,10 +1163,20 @@ AutomaticMortarGeneration::buildMortarSegmentMesh3d()
           const auto n = sub_elem_nodes[iv];
           nodes[iv] = secondary_side_elem->point(n);
           center += secondary_side_elem->point(n);
-          normal += nodal_normals[n];
+          averaged_normal += nodal_normals[n];
         }
         center /= sub_elem_nodes.size();
-        normal = normal.unit();
+        averaged_normal = averaged_normal.unit();
+
+        Point normal = averaged_normal;
+        if (_mortar_3d_subpatch_plane == Mortar3DSubpatchPlane::GEOMETRIC_NORMAL)
+        {
+          normal = get_sub_elem_geometric_normal(nodes);
+          // GEOMETRIC_NORMAL changes only the plane direction. Use the averaged nodal normal as an
+          // orientation reference so positive and negative sides are consistent with the default.
+          if (normal * averaged_normal < 0)
+            normal *= -1;
+        }
 
         // Build and store linearized sub-elements for later use
         mortar_segment_helper[sel] = std::make_unique<MortarSegmentHelper>(nodes, center, normal);

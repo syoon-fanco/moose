@@ -13,6 +13,7 @@
 #include "MooseObject.h"
 #include "FEProblemBase.h"
 #include "MooseMesh.h"
+#include "MortarTypes.h"
 #include "MortarInterfaceWarehouse.h"
 #include "Assembly.h"
 #include "AutomaticMortarGeneration.h"
@@ -91,6 +92,12 @@ MortarConsumerInterface::validParams()
       "can result in mortar segments solving physics not meaningfully, and overprojection of "
       "primary nodes onto the mortar segment mesh in extreme cases. This parameter is mostly "
       "intended for mortar mesh debugging purposes in two dimensions.");
+  params.addParam<MooseEnum>(
+      "mortar_3d_subpatch_plane",
+      MooseEnum(getMortar3DSubpatchPlaneOptions(), "AVERAGED_NODAL_NORMAL"),
+      "Method used to construct the local 3D mortar subpatch planes used for projection and "
+      "clipping. AVERAGED_NODAL_NORMAL uses the averaged nodal normal on each secondary subpatch. "
+      "GEOMETRIC_NORMAL uses the geometric normal of each linear or bilinear secondary subpatch.");
 
   params.addParam<bool>(
       "ghost_higher_d_neighbors",
@@ -141,7 +148,9 @@ MortarConsumerInterface::MortarConsumerInterface(const MooseObject * moose_objec
       moose_object->getParam<bool>("periodic"),
       moose_object->getParam<bool>("debug_mesh"),
       moose_object->getParam<bool>("correct_edge_dropping"),
-      moose_object->getParam<Real>("minimum_projection_angle"));
+      moose_object->getParam<Real>("minimum_projection_angle"),
+      moose_object->getParam<MooseEnum>("mortar_3d_subpatch_plane")
+          .getEnum<Mortar3DSubpatchPlane>());
 
   _amg = &_mci_fe_problem.getMortarInterface(
       std::make_pair(_primary_id, _secondary_id),

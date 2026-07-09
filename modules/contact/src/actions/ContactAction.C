@@ -284,6 +284,7 @@ ContactAction::validParams()
       "Whether we are going to enable mortar segment mesh debug information. An exodus"
       "file will be generated if the user sets this flag to true");
   params.transferParam<MooseEnum>(MortarConstraintBase::validParams(), "segment_quadrature");
+  params.transferParam<MooseEnum>(MortarConstraintBase::validParams(), "mortar_3d_subpatch_plane");
 
   // Contact surface definition
   params.addParamNamesToGroup("primary secondary displacements", "Contact Surface Definition");
@@ -308,7 +309,8 @@ ContactAction::validParams()
   // Mortar-specific parameters
   params.addParamNamesToGroup("c_normal c_tangential normal_lm_scaling tangential_lm_scaling "
                               "use_dual correct_edge_dropping normalize_c use_petrov_galerkin "
-                              "generate_mortar_mesh segment_quadrature wear_depth debug_mesh",
+                              "generate_mortar_mesh segment_quadrature mortar_3d_subpatch_plane "
+                              "wear_depth debug_mesh",
                               "Mortar");
   // Mortar dynamics (Newmark-beta)
   params.addParamNamesToGroup("mortar_dynamics newmark_beta newmark_gamma", "Mortar Dynamics");
@@ -450,6 +452,10 @@ ContactAction::ContactAction(const InputParameters & params)
     else if (params.isParamSetByUser("segment_quadrature"))
       paramError("segment_quadrature",
                  "The 'segment_quadrature' option can only be used with the "
+                 "'mortar' formulation.");
+    else if (params.isParamSetByUser("mortar_3d_subpatch_plane"))
+      paramError("mortar_3d_subpatch_plane",
+                 "The 'mortar_3d_subpatch_plane' option can only be used with the "
                  "'mortar' formulation.");
   }
 
@@ -805,6 +811,8 @@ ContactAction::addRelationshipManagers(Moose::RelationshipManagerType input_rm_t
     params.set<SubdomainName>("primary_subdomain") = primary_subdomain_name;
     params.set<SubdomainName>("secondary_subdomain") = secondary_subdomain_name;
     params.set<bool>("use_petrov_galerkin") = getParam<bool>("use_petrov_galerkin");
+    params.set<MooseEnum>("mortar_3d_subpatch_plane") =
+        getParam<MooseEnum>("mortar_3d_subpatch_plane");
     addRelationshipManagers(input_rm_type, params);
   }
   else
@@ -978,8 +986,11 @@ ContactAction::addMortarContact()
         uo_params.set<std::vector<VariableName>>("disp_z") = {displacements[2]};
       uo_params.set<bool>("use_displaced_mesh") = true;
       uo_params.set<std::vector<VariableName>>("lm_variable") = {normal_lagrange_multiplier_name};
-      uo_params.applySpecificParameters(
-          parameters(), {"correct_edge_dropping", "use_petrov_galerkin", "debug_mesh"});
+      uo_params.applySpecificParameters(parameters(),
+                                        {"correct_edge_dropping",
+                                         "use_petrov_galerkin",
+                                         "debug_mesh",
+                                         "mortar_3d_subpatch_plane"});
       if (getParam<bool>("use_petrov_galerkin"))
         uo_params.set<std::vector<VariableName>>("aux_lm") = {auxiliary_lagrange_multiplier_name};
 
@@ -1008,8 +1019,11 @@ ContactAction::addMortarContact()
       if (ndisp > 2)
         uo_params.set<std::vector<VariableName>>("lm_variable_tangential_two") = {
             tangential_lagrange_multiplier_3d_name};
-      uo_params.applySpecificParameters(
-          parameters(), {"correct_edge_dropping", "use_petrov_galerkin", "debug_mesh"});
+      uo_params.applySpecificParameters(parameters(),
+                                        {"correct_edge_dropping",
+                                         "use_petrov_galerkin",
+                                         "debug_mesh",
+                                         "mortar_3d_subpatch_plane"});
       if (getParam<bool>("use_petrov_galerkin"))
         uo_params.set<std::vector<VariableName>>("aux_lm") = {auxiliary_lagrange_multiplier_name};
 
@@ -1035,6 +1049,7 @@ ContactAction::addMortarContact()
                                         {"correct_edge_dropping",
                                          "penalty",
                                          "debug_mesh",
+                                         "mortar_3d_subpatch_plane",
                                          "max_penalty_multiplier",
                                          "adaptivity_penalty_normal"});
 
@@ -1074,6 +1089,8 @@ ContactAction::addMortarContact()
 
       uo_params.set<VariableName>("secondary_variable") = displacements[0];
       uo_params.set<bool>("use_displaced_mesh") = true;
+      uo_params.set<MooseEnum>("mortar_3d_subpatch_plane") =
+          getParam<MooseEnum>("mortar_3d_subpatch_plane");
       uo_params.set<Real>("friction_coefficient") = getParam<Real>("friction_coefficient");
       uo_params.set<Real>("penalty") = getParam<Real>("penalty");
       uo_params.set<Real>("penalty_friction") = getParam<Real>("penalty_friction");
@@ -1152,6 +1169,7 @@ ContactAction::addMortarContact()
                                       "normalize_c",
                                       "extra_vector_tags",
                                       "absolute_value_vector_tags",
+                                      "mortar_3d_subpatch_plane",
                                       "debug_mesh"});
 
       _problem->addConstraint(
@@ -1191,6 +1209,8 @@ ContactAction::addMortarContact()
       params.set<bool>("compute_primal_residuals") = false;
 
       params.set<MooseEnum>("segment_quadrature") = getParam<MooseEnum>("segment_quadrature");
+      params.set<MooseEnum>("mortar_3d_subpatch_plane") =
+          getParam<MooseEnum>("mortar_3d_subpatch_plane");
 
       params.set<std::vector<VariableName>>("disp_x") = {displacements[0]};
 
@@ -1207,8 +1227,11 @@ ContactAction::addMortarContact()
             tangential_lagrange_multiplier_3d_name};
 
       params.set<Real>("mu") = getParam<Real>("friction_coefficient");
-      params.applySpecificParameters(
-          parameters(), {"extra_vector_tags", "absolute_value_vector_tags", "debug_mesh"});
+      params.applySpecificParameters(parameters(),
+                                     {"extra_vector_tags",
+                                      "absolute_value_vector_tags",
+                                      "debug_mesh",
+                                      "mortar_3d_subpatch_plane"});
 
       _problem->addConstraint(mortar_constraint_name, action_name + "_tangential_lm", params);
       _problem->haveADObjects(true);
@@ -1234,6 +1257,8 @@ ContactAction::addMortarContact()
         params.set<NonlinearVariableName>("variable") = variable_name;
 
       params.set<MooseEnum>("segment_quadrature") = getParam<MooseEnum>("segment_quadrature");
+      params.set<MooseEnum>("mortar_3d_subpatch_plane") =
+          getParam<MooseEnum>("mortar_3d_subpatch_plane");
       params.set<bool>("use_displaced_mesh") = true;
       params.set<bool>("compute_lm_residuals") = false;
 
@@ -1241,8 +1266,11 @@ ContactAction::addMortarContact()
       // The second frictional LM acts on a perpendicular direction.
       if (is_additional_frictional_constraint)
         params.set<MooseEnum>("direction") = "direction_2";
-      params.applySpecificParameters(
-          parameters(), {"extra_vector_tags", "absolute_value_vector_tags", "debug_mesh"});
+      params.applySpecificParameters(parameters(),
+                                     {"extra_vector_tags",
+                                      "absolute_value_vector_tags",
+                                      "debug_mesh",
+                                      "mortar_3d_subpatch_plane"});
 
       for (unsigned int i = 0; i < displacements.size(); ++i)
       {

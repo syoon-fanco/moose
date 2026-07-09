@@ -44,4 +44,13 @@ Elements defined on second order geometries are curvilinear so to simplify the '
 
 Quadrature points defined on mortar segments (which live on linearized elements) are mapped back to second order elements following an analogous but reverse procedure to the one illustrated above; points are mapped from linearized elements to first order sub-elements then subsequently transformed to the original second order elements.
 
+The `mortar_3d_subpatch_plane` parameter controls how the local plane normal is chosen for each
+linearized secondary subpatch used in the 3D projection and clipping procedure. The default
+`AVERAGED_NODAL_NORMAL` option preserves the historical MOOSE behavior: the subpatch normal is the
+normalized average of the smoothed nodal normals at the subpatch vertices. The `GEOMETRIC_NORMAL`
+option keeps the same subpatch topology and center, but uses the geometric normal of the triangular
+or bilinear quadrilateral subpatch. For quadrilateral subpatches, the geometric normal is computed
+from the bilinear center tangents. The geometric normal is oriented to agree with the averaged nodal
+normal so the primary-to-secondary orientation convention is unchanged.
+
 !bibtex bibliography

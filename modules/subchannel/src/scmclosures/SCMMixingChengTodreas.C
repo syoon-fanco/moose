@@ -160,7 +160,8 @@ SCMMixingChengTodreas::computeMixingParameter(const unsigned int i_gap, const un
     {
       // Simplified intermittency factor; see SCMMixingChengTodreas.md.
       // Cheng and Todreas (1986) use a more detailed expression for psi.
-      const Real psi = (std::log(Re) - std::log(ReL)) / (std::log(ReT) - std::log(ReL));
+      const Real psi =
+          (std::log10(Re) - std::log10(ReL)) / (std::log10(ReT) - std::log10(ReL));
       const Real gamma = 2.0 / 3.0;
       Cm = CmL + (CmT - CmL) * std::pow(psi, gamma);
     }
@@ -278,7 +279,8 @@ SCMMixingChengTodreas::computeSweepFlowMixingParameter(const unsigned int i_gap,
     {
       // Simplified intermittency factor; see SCMMixingChengTodreas.md.
       // Cheng and Todreas (1986) use a more detailed expression for psi.
-      const Real psi = (std::log(Re) - std::log(ReL)) / (std::log(ReT) - std::log(ReL));
+      const Real psi =
+          (std::log10(Re) - std::log10(ReL)) / (std::log10(ReT) - std::log10(ReL));
       const Real gamma = 2.0 / 3.0;
       Cs = CsL + (CsT - CsL) * std::pow(psi, gamma);
     }

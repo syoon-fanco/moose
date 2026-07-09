@@ -95,7 +95,7 @@ SCMFrictionUpdatedChengTodreas::computeTriLatticeFrictionFactor(
 
   const auto ReL = std::pow(10, (p_over_d - 1)) * 320.0;
   const auto ReT = std::pow(10, 0.7 * (p_over_d - 1)) * 1.0E+4;
-  const auto psi = std::log(Re / ReL) / std::log(ReT / ReL);
+  const auto psi = std::log10(Re / ReL) / std::log10(ReT / ReL);
 
   // Find the coefficients of bare Pin bundle friction factor
   // correlations for turbulent and laminar flow regimes. Todreas & Kazimi, Nuclear Systems
@@ -189,7 +189,7 @@ SCMFrictionUpdatedChengTodreas::computeTriLatticeFrictionFactor(
                        303.47 * Utility::pow<2>((wire_diameter / pin_diameter))) *
                       std::pow((wire_lead_length / pin_diameter), -0.541);
     const auto wd_l = 1.4 * wd_t;
-    const auto ws_t = -11.0 * std::log(wire_lead_length / pin_diameter) + 19.0;
+    const auto ws_t = -11.0 * std::log10(wire_lead_length / pin_diameter) + 19.0;
     const auto ws_l = ws_t;
     Real ar = 0.0;
     Real a_p = 0.0;
@@ -276,7 +276,7 @@ SCMFrictionUpdatedChengTodreas::computeQuadLatticeFrictionFactor(
   const auto w_over_d = w / pin_diameter;
   const auto ReL = std::pow(10, (p_over_d - 1)) * 320.0;
   const auto ReT = std::pow(10, 0.7 * (p_over_d - 1)) * 1.0E+4;
-  const auto psi = std::log(Re / ReL) / std::log(ReT / ReL);
+  const auto psi = std::log10(Re / ReL) / std::log10(ReT / ReL);
   const auto subch_type = _subchannel_mesh.getSubchannelType(i_ch);
 
   // Find the coefficients of bare Pin bundle friction factor

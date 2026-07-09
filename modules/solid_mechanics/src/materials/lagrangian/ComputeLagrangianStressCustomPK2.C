@@ -36,6 +36,9 @@ ComputeLagrangianStressCustomPK2::computeQpPK1Stress()
 {
   _pk1_stress[_qp] = _F[_qp] * _pk2[_qp];
 
-  usingTensorIndices(i, j, k, l, m);
-  _pk1_jacobian[_qp] = _F[_qp].times<i, m, m, j, k, l>(_dpk2_dF[_qp]);
+  if (_need_jacobian)
+  {
+    usingTensorIndices(i, j, k, l, m);
+    _pk1_jacobian[_qp] = _F[_qp].times<i, m, m, j, k, l>(_dpk2_dF[_qp]);
+  }
 }

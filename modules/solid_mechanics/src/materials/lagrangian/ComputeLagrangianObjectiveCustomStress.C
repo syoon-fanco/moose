@@ -38,5 +38,6 @@ void
 ComputeLagrangianObjectiveCustomStressTmpl<symmetric>::computeQpSmallStress()
 {
   _small_stress[_qp] = RankTwoTensor(_custom_stress[_qp]);
-  _small_jacobian[_qp] = RankFourTensor(_custom_jacobian[_qp]);
+  if (_need_jacobian)
+    _small_jacobian[_qp] = RankFourTensor(_custom_jacobian[_qp]);
 }

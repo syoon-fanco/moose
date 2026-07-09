@@ -20,6 +20,7 @@
 // NEML2 v3's C++ API exchanges plain at::Tensor (libtorch/ATen); the rich neml2::Tensor /
 // typed-tensor library is no longer shipped, so we work with ATen directly here.
 #include <ATen/ATen.h>
+#include <ATen/Parallel.h> // at::get_num_threads / at::set_num_threads
 #include "RankTwoTensor.h"
 #include "RankFourTensor.h"
 #include "SymmetricRankTwoTensor.h"
@@ -195,6 +196,42 @@ copyBlobToMOOSEData(const Real * src, T & dest)
 {
   std::memcpy(reinterpret_cast<Real *>(&dest), src, Layout<T>::strides[0] * sizeof(Real));
 }
+
+/**
+ * @brief RAII guard that pins libtorch's intra-op thread count for the current scope and restores
+ * the previous value on destruction.
+ *
+ * NEML2 models are evaluated with MPI as the parallelism axis (each rank owns a slice of the
+ * element batch), and the AOTI-compiled graphs get essentially no speedup from libtorch's intra-op
+ * threads. Left at libtorch's default (the core count), those per-rank thread pools oversubscribe
+ * the node under MPI and degrade strong scaling -- so NEML2 pins the count around each evaluation.
+ * We save and restore rather than set-once because other parts of MOOSE/libtorch may change the
+ * global value, and we do not want to disturb it outside NEML2's evaluation.
+ *
+ * Intra-op only: at::set_num_interop_threads is one-shot (it throws once the interop pool has been
+ * used) and so cannot be scoped; the interop count is left to the application-level setup.
+ */
+class ScopedNumThreads
+{
+public:
+  explicit ScopedNumThreads(int n)
+    : _saved(at::get_num_threads()), _changed(n > 0 && n != _saved)
+  {
+    if (_changed)
+      at::set_num_threads(n);
+  }
+  ~ScopedNumThreads()
+  {
+    if (_changed)
+      at::set_num_threads(_saved);
+  }
+  ScopedNumThreads(const ScopedNumThreads &) = delete;
+  ScopedNumThreads & operator=(const ScopedNumThreads &) = delete;
+
+private:
+  const int _saved;
+  const bool _changed;
+};
 
 static std::string NEML2_help_message = R""""(
 ==============================================================================

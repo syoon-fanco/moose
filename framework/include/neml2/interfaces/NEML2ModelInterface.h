@@ -14,6 +14,7 @@
 #include <tuple>
 #include "NEML2Utils.h"
 #include "InputParameters.h"
+#include "libmesh/libmesh_base.h" // libMesh::n_threads()
 
 #ifdef NEML2_ENABLED
 #include "NEML2ModelHandle.h"
@@ -52,6 +53,11 @@ protected:
 
   /// Get the target output device
   const at::Device & output_device() const { return _output_device; }
+
+  /// libtorch intra-op thread count to use while evaluating the NEML2 model. Wrap the evaluation
+  /// region in `NEML2Utils::ScopedNumThreads guard(neml2NumThreads());` so the count is applied only
+  /// during evaluation and the previous value is restored afterward.
+  unsigned int neml2NumThreads() const { return _num_threads; }
 
 private:
   /// Resolve the 'load' DataFileName list (whose relative paths InputParameters has already
@@ -117,6 +123,9 @@ private:
   const at::Device _device;
   /// The device on which to store the outputs
   const at::Device _output_device;
+  /// libtorch intra-op thread count applied (scoped) during model evaluation; defaults to the
+  /// MOOSE/libMesh thread count.
+  const unsigned int _num_threads;
 
 #endif // NEML2_ENABLED
 };
@@ -175,6 +184,11 @@ NEML2ModelInterface<T>::validParams()
       "Device on which to store the model outputs, following the same schema as a single 'device' "
       "entry. Defaults to cpu, where MOOSE consumes them. Set this only if a downstream object needs "
       "the outputs on a specific device.");
+  params.addParam<unsigned int>(
+      "num_threads",
+      "Number of threads to use when evaluating the NEML2 model. Defaults to the number of threads "
+      "MOOSE is run with (the --n-threads command-line value). Some models evaluate fastest with a "
+      "single thread regardless of --n-threads; set this to 1 in that case.");
 
   return params;
 }
@@ -204,7 +218,11 @@ NEML2ModelInterface<T>::NEML2ModelInterface(const InputParameters & params, P &&
     // bulk device-to-host copy into thousands of per-element copies.
     _output_device(params.isParamValid("output_device")
                        ? at::Device(params.get<std::string>("output_device"))
-                       : at::Device(at::kCPU))
+                       : at::Device(at::kCPU)),
+    // Default to the MOOSE/libMesh thread count (--n-threads, i.e. 1 unless set); AOTI graphs get
+    // little from intra-op threads and this avoids oversubscribing under MPI. Overridable.
+    _num_threads(params.isParamValid("num_threads") ? params.get<unsigned int>("num_threads")
+                                                    : libMesh::n_threads())
 {
 }
 

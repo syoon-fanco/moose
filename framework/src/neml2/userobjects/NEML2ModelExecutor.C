@@ -242,6 +242,12 @@ NEML2ModelExecutor::execute()
   if (_batch_index_generator.isEmpty())
     return;
 
+  // Pin libtorch's intra-op thread count to this model's setting for the duration of the evaluation,
+  // then restore it. MOOSE runs its element loops with libMesh threads and sets libtorch to the same
+  // count (usually 1) globally; the NEML2 batched solve is a different workload and may want a
+  // different count, controlled independently via the 'num_threads' parameter.
+  const NEML2Utils::ScopedNumThreads scoped_threads(neml2NumThreads());
+
   fillInputs();
 
   if (_t_step > 0)

@@ -51,6 +51,17 @@ MFEMTransient::init()
     _mfem_problem_data.eqn_system->SetSolverRequiresGradient(
         _mfem_problem_data.nonlinear_solver->RequiresGradient());
 
+  // verify that the requested time integration scheme is actually supported by MFEM transient
+  switch (getTimeScheme())
+  {
+    case (Moose::TimeIntegratorType::TI_IMPLICIT_EULER):
+      break;
+    default:
+      paramError("scheme",
+                 std::string{"Time Integration scheme \""} + stringify(getTimeScheme()) +
+                     "\" is not supported by MFEMTransient Executioner.");
+  }
+
   // Set up initial conditions
   _mfem_problem_data.eqn_system->Init(
       _mfem_problem_data.gridfunctions,
